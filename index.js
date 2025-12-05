@@ -11,54 +11,71 @@ class YTOrchestrator {
     this.capabilities = ['youtube', 'orchestration', 'workflow', 'chain'];
     this.port = process.env.PORT || 3000;
 
-    // Agent configuration
+    // Use production URLs when deployed, localhost for development
+    const isProduction = process.env.REPLIT_ENVIRONMENT === 'production' || process.env.USE_PRODUCTION_AGENTS === 'true';
+    const baseUrl = isProduction ? 'wss://' : 'ws://localhost:';
+    const suffix = isProduction ? '.replit.app' : '';
+
+    // Agent configuration with URLs
     this.agents = {
       'yt-keyword-brainstormer': {
+        url: process.env.YT_KEYWORD_BRAINSTORMER_URL || (isProduction ? `${baseUrl}yt-keyword-brainstormer${suffix}` : `${baseUrl}3001`),
         tool: 'brainstormKeywords',
         description: 'Generate keyword ideas from video concept',
         required: true
       },
       'yt-keyword-analyzer': {
+        url: process.env.YT_KEYWORD_ANALYZER_URL || (isProduction ? `${baseUrl}yt-keyword-analyzer${suffix}` : `${baseUrl}3002`),
         tool: 'analyzeKeywords',
         description: 'Analyze keywords for competition and opportunity',
         required: true
       },
       'yt-title-generator': {
+        url: process.env.YT_TITLE_GENERATOR_URL || (isProduction ? `${baseUrl}yt-title-generator${suffix}` : `${baseUrl}3003`),
         tool: 'generateTitles',
         description: 'Generate SEO-optimized titles',
         required: true
       },
       'yt-description-writer': {
+        url: process.env.YT_DESCRIPTION_WRITER_URL || (isProduction ? `${baseUrl}yt-description-writer${suffix}` : `${baseUrl}3004`),
         tool: 'writeDescription',
         description: 'Write SEO-optimized description',
         required: true
       },
       'yt-tag-generator': {
+        url: process.env.YT_TAG_GENERATOR_URL || (isProduction ? `${baseUrl}yt-tag-generator${suffix}` : `${baseUrl}3005`),
         tool: 'generateTags',
         description: 'Generate optimized tags',
         required: true
       },
       'yt-hashtag-creator': {
+        url: process.env.YT_HASHTAG_CREATOR_URL || (isProduction ? `${baseUrl}yt-hashtag-creator${suffix}` : `${baseUrl}3006`),
         tool: 'createHashtags',
         description: 'Create trending hashtags',
         required: false
       },
       'yt-script-optimizer': {
+        url: process.env.YT_SCRIPT_OPTIMIZER_URL || (isProduction ? `${baseUrl}yt-script-optimizer${suffix}` : `${baseUrl}3007`),
         tool: 'optimizeScript',
         description: 'Optimize video script for SEO',
         required: false
       },
       'yt-metadata-validator': {
+        url: process.env.YT_METADATA_VALIDATOR_URL || (isProduction ? `${baseUrl}yt-metadata-validator${suffix}` : `${baseUrl}3008`),
         tool: 'validateMetadata',
         description: 'Validate all metadata against best practices',
         required: true
       },
       'yt-refinement-agent': {
+        url: process.env.YT_REFINEMENT_AGENT_URL || (isProduction ? `${baseUrl}yt-refinement-agent${suffix}` : `${baseUrl}3009`),
         tool: 'refineMetadata',
         description: 'Refine metadata based on validation',
         required: false
       }
     };
+
+    // Mode: 'live' connects to real agents, 'simulation' uses local simulation
+    this.mode = process.env.ORCHESTRATOR_MODE || 'simulation';
 
     // Workflow stages
     this.workflowStages = [
@@ -100,12 +117,20 @@ class YTOrchestrator {
     });
 
     console.log(`🚀 ${this.name} MCP server running on port ${this.port}`);
+    console.log(`📋 Mode: ${this.mode.toUpperCase()}`);
 
     if (process.env.REPLIT_ENVIRONMENT === 'production') {
       console.log(`📡 Published WebSocket URL: wss://yt-orchestrator-agt.replit.app`);
     } else {
       console.log(`📡 Dev WebSocket URL: ws://localhost:${this.port}`);
     }
+
+    // Log agent configuration
+    console.log(`\n🔗 Agent URLs:`);
+    for (const [name, config] of Object.entries(this.agents)) {
+      console.log(`   ${name}: ${config.url}`);
+    }
+    console.log('');
   }
 
   async handleRequest(request) {
@@ -295,7 +320,7 @@ class YTOrchestrator {
       // Stage 1: Keyword Generation
       if (!skipStages.includes('keyword-generation')) {
         console.log('Stage 1: Generating keywords...');
-        const keywordResult = await this.simulateAgentCall('yt-keyword-brainstormer', {
+        const keywordResult = await this.callAgent('yt-keyword-brainstormer', {
           concept,
           targetAudience,
           contentStyle,
@@ -313,7 +338,7 @@ class YTOrchestrator {
       if (!skipStages.includes('keyword-analysis')) {
         console.log('Stage 2: Analyzing keywords...');
         const keywords = workflowResult.stages.find(s => s.name === 'keyword-generation')?.output?.keywords || [];
-        const analysisResult = await this.simulateAgentCall('yt-keyword-analyzer', {
+        const analysisResult = await this.callAgent('yt-keyword-analyzer', {
           keywords,
           concept,
           targetAudience,
@@ -334,7 +359,7 @@ class YTOrchestrator {
         const analyzedKeywords = workflowResult.stages.find(s => s.name === 'keyword-analysis')?.output;
 
         // Generate title
-        const titleResult = await this.simulateAgentCall('yt-title-generator', {
+        const titleResult = await this.callAgent('yt-title-generator', {
           concept,
           keywords: analyzedKeywords,
           contentStyle,
@@ -343,7 +368,7 @@ class YTOrchestrator {
         });
 
         // Generate description
-        const descriptionResult = await this.simulateAgentCall('yt-description-writer', {
+        const descriptionResult = await this.callAgent('yt-description-writer', {
           title: titleResult?.bestTitle?.title || concept,
           concept,
           keywords: analyzedKeywords,
@@ -352,7 +377,7 @@ class YTOrchestrator {
         });
 
         // Generate tags
-        const tagsResult = await this.simulateAgentCall('yt-tag-generator', {
+        const tagsResult = await this.callAgent('yt-tag-generator', {
           concept,
           title: titleResult?.bestTitle?.title,
           keywords: analyzedKeywords,
@@ -361,7 +386,7 @@ class YTOrchestrator {
         });
 
         // Generate hashtags
-        const hashtagsResult = await this.simulateAgentCall('yt-hashtag-creator', {
+        const hashtagsResult = await this.callAgent('yt-hashtag-creator', {
           concept,
           title: titleResult?.bestTitle?.title,
           keywords: analyzedKeywords,
@@ -387,7 +412,7 @@ class YTOrchestrator {
         console.log('Stage 4: Optimizing script...');
         const analyzedKeywords = workflowResult.stages.find(s => s.name === 'keyword-analysis')?.output;
 
-        const scriptResult = await this.simulateAgentCall('yt-script-optimizer', {
+        const scriptResult = await this.callAgent('yt-script-optimizer', {
           script,
           concept,
           keywords: analyzedKeywords,
@@ -409,7 +434,7 @@ class YTOrchestrator {
         const contentStage = workflowResult.stages.find(s => s.name === 'content-generation');
         const analyzedKeywords = workflowResult.stages.find(s => s.name === 'keyword-analysis')?.output;
 
-        const validationResult = await this.simulateAgentCall('yt-metadata-validator', {
+        const validationResult = await this.callAgent('yt-metadata-validator', {
           title: contentStage?.outputs?.title?.bestTitle?.title || concept,
           description: contentStage?.outputs?.description?.description || '',
           tags: contentStage?.outputs?.tags?.tagList || [],
@@ -436,7 +461,7 @@ class YTOrchestrator {
           const contentStage = workflowResult.stages.find(s => s.name === 'content-generation');
           const analyzedKeywords = workflowResult.stages.find(s => s.name === 'keyword-analysis')?.output;
 
-          const refinementResult = await this.simulateAgentCall('yt-refinement-agent', {
+          const refinementResult = await this.callAgent('yt-refinement-agent', {
             metadata: {
               title: contentStage?.outputs?.title?.bestTitle?.title || concept,
               description: contentStage?.outputs?.description?.description || '',
@@ -501,11 +526,83 @@ class YTOrchestrator {
     }
   }
 
-  async simulateAgentCall(agentName, params) {
-    // In a real implementation, this would connect to the actual agent via WebSocket
-    // For now, we'll simulate the agent responses
+  async callAgent(agentName, params) {
+    const agent = this.agents[agentName];
+    if (!agent) {
+      throw new Error(`Unknown agent: ${agentName}`);
+    }
 
-    console.log(`  Calling ${agentName}...`);
+    // Use simulation mode or live mode
+    if (this.mode === 'simulation') {
+      return this.simulateAgentCall(agentName, params);
+    }
+
+    console.log(`  Calling ${agentName} at ${agent.url}...`);
+
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reject(new Error(`Timeout connecting to ${agentName}`));
+      }, 30000);
+
+      try {
+        const ws = new WebSocket(agent.url);
+
+        ws.on('open', () => {
+          console.log(`  Connected to ${agentName}`);
+          // Call the agent's tool
+          ws.send(JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'tools/call',
+            params: {
+              name: agent.tool,
+              arguments: params
+            },
+            id: 1
+          }));
+        });
+
+        ws.on('message', (data) => {
+          clearTimeout(timeout);
+          try {
+            const response = JSON.parse(data.toString());
+            ws.close();
+            if (response.error) {
+              reject(new Error(response.error.message));
+            } else {
+              console.log(`  ${agentName} responded successfully`);
+              resolve(response.result?.content || response.result);
+            }
+          } catch (err) {
+            reject(new Error(`Failed to parse response from ${agentName}: ${err.message}`));
+          }
+        });
+
+        ws.on('error', (err) => {
+          clearTimeout(timeout);
+          console.error(`  Error from ${agentName}:`, err.message);
+          // Fall back to simulation on error if agent is not required
+          if (!agent.required) {
+            console.log(`  Falling back to simulation for ${agentName}`);
+            resolve(this.simulateAgentCall(agentName, params));
+          } else {
+            reject(new Error(`Failed to connect to ${agentName}: ${err.message}`));
+          }
+        });
+
+        ws.on('close', () => {
+          clearTimeout(timeout);
+        });
+
+      } catch (err) {
+        clearTimeout(timeout);
+        reject(err);
+      }
+    });
+  }
+
+  async simulateAgentCall(agentName, params) {
+    // Simulation mode - use local mock responses
+    console.log(`  [SIMULATION] Calling ${agentName}...`);
 
     // Simulate processing time
     await new Promise(resolve => setTimeout(resolve, 100));
